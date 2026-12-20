@@ -8,6 +8,8 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.TypedValue
@@ -161,7 +163,7 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
     fun seekTo(target: Long) {
         val limit = if (durationMs > 0L) durationMs else Long.MAX_VALUE
         val clamped = target.coerceIn(0L, limit)
-        player.seekTo(clamped)
+        player.runOnPlayerThread { player.seekTo(clamped) }
         positionMs = clamped
     }
 
@@ -181,15 +183,17 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
 
     fun applySpeed(value: Float) {
         speed = value
-        player.setPlaybackSpeed(value)
+        player.runOnPlayerThread { player.setPlaybackSpeed(value) }
         scope.launch { app.playback.setSpeed(value) }
     }
 
     fun setSubtitlesEnabled(enabled: Boolean) {
-        player.trackSelectionParameters = player.trackSelectionParameters
-            .buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !enabled)
-            .build()
+        player.runOnPlayerThread {
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !enabled)
+                .build()
+        }
         subtitlesOn = enabled
     }
 
@@ -230,15 +234,16 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
         }
         video = item
         val saved = app.playback.positionFor(mediaId)
-        player.setMediaItem(MediaItem.fromUri(item.uri))
-        player.prepare()
-        if (saved > 3_000L) {
-            player.seekTo(saved)
-            resumeFrom = saved
+        val savedSpeed = app.playback.speed()
+        speed = savedSpeed
+        player.runOnPlayerThread {
+            player.setMediaItem(MediaItem.fromUri(item.uri))
+            player.prepare()
+            if (saved > 3_000L) player.seekTo(saved)
+            player.setPlaybackSpeed(savedSpeed)
+            player.playWhenReady = true
         }
-        speed = app.playback.speed()
-        player.setPlaybackSpeed(speed)
-        player.playWhenReady = true
+        if (saved > 3_000L) resumeFrom = saved
     }
 
     DisposableEffect(player) {
@@ -263,9 +268,12 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
     }
 
     LaunchedEffect(player) {
+        val handler = Handler(player.applicationLooper)
         while (true) {
-            positionMs = player.currentPosition
-            PlaybackProbe.report(video?.title, player.isPlaying, positionMs)
+            handler.post {
+                positionMs = player.currentPosition
+                PlaybackProbe.report(video?.title, player.isPlaying, positionMs)
+            }
             delay(400L)
         }
     }
@@ -294,7 +302,7 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
     DisposableEffect(Unit) {
         onDispose {
             val lastPosition = player.currentPosition
-            player.pause()
+            player.runOnPlayerThread { player.pause() }
             PlaybackProbe.reset()
             activity?.let { act ->
                 act.window.attributes = act.window.attributes.apply {
@@ -304,7 +312,7 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 app.playback.savePosition(mediaId, lastPosition)
             }
-            player.release()
+            player.runOnPlayerThread { player.release() }
         }
     }
 
@@ -420,7 +428,9 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
                     speedMenuOpen = speedMenuOpen,
                     onBack = onBack,
                     onTogglePlay = {
-                        if (player.isPlaying) player.pause() else player.play()
+                        player.runOnPlayerThread {
+                            if (player.isPlaying) player.pause() else player.play()
+                        }
                     },
                     onSeekBarChange = { fraction ->
                         if (durationMs > 0L) {
@@ -772,6 +782,14 @@ private fun GestureLayer(
                 }
             },
     )
+}
+
+private inline fun ExoPlayer.runOnPlayerThread(crossinline block: () -> Unit) {
+    if (Looper.myLooper() == applicationLooper) {
+        block()
+    } else {
+        Handler(applicationLooper).post { block() }
+    }
 }
 
 private fun subtitleMimeType(context: Context, uri: Uri): String {
