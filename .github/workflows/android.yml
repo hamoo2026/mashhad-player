@@ -57,11 +57,17 @@ jobs:
             ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
             mkdir -p evidence
             adb pull /sdcard/Android/data/app.mashhad.player/files/. evidence/ || true
+            # Flatten whatever nesting the pull produced so the release can attach the files.
+            find evidence -name '*.png' -type f -exec cp {} evidence/ \; || true
+            ls -la evidence
+            # Arabic RTL on the real device: switch the system locale, relaunch, and look.
             adb shell settings put system system_locales ar-EG || true
             adb shell am force-stop app.mashhad.player || true
-            adb shell am start -n app.mashhad.player/.MainActivity || true
+            adb shell am start -W -n app.mashhad.player/.MainActivity || true
             sleep 10
+            adb shell dumpsys activity activities | grep -m2 -E 'mResumedActivity|topResumedActivity' || true
             adb exec-out screencap -p > evidence/arabic_library.png || true
+            adb logcat -d -t 600 > evidence/arabic_logcat.txt || true
             adb shell settings put system system_locales en-US || true
             adb logcat -d > evidence/logcat.txt || true
             ls -la evidence
