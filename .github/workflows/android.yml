@@ -57,6 +57,12 @@ jobs:
             ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
             mkdir -p evidence
             adb pull /sdcard/Android/data/app.mashhad.player/files/. evidence/ || true
+            adb shell settings put system system_locales ar-EG || true
+            adb shell am force-stop app.mashhad.player || true
+            adb shell am start -n app.mashhad.player/.MainActivity || true
+            sleep 10
+            adb exec-out screencap -p > evidence/arabic_library.png || true
+            adb shell settings put system system_locales en-US || true
             adb logcat -d > evidence/logcat.txt || true
             ls -la evidence
 
