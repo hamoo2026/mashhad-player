@@ -82,6 +82,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
@@ -96,6 +97,7 @@ import app.mashhad.player.ui.theme.Amber
 import app.mashhad.player.ui.theme.Ink
 import app.mashhad.player.util.formatDuration
 import app.mashhad.player.util.formatSpeed
+import app.mashhad.player.util.westernDigits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -160,6 +162,7 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
     }
     var volume by remember { mutableFloatStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
     var lastSavedPosition by remember { mutableLongStateOf(0L) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
 
     fun seekTo(target: Long) {
         val limit = if (durationMs > 0L) durationMs else Long.MAX_VALUE
@@ -270,6 +273,12 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
             override fun onTracksChanged(tracks: Tracks) {
                 hasSubtitles = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                buffering = false
+                val detail = error.cause?.message?.takeIf { it.isNotBlank() }
+                playbackError = if (detail != null) error.errorCodeName + ": " + detail else error.errorCodeName
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
@@ -376,11 +385,11 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
                 },
                 onBrightness = { delta ->
                     applyBrightness(brightness + delta)
-                    gestureHint = "${(brightness * 100).toInt()}%"
+                    gestureHint = "${(brightness * 100).toInt()}%".westernDigits()
                 },
                 onVolume = { delta ->
                     applyVolume(volume.toInt() + delta)
-                    gestureHint = "${(volume / audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * 100).toInt()}%"
+                    gestureHint = "${(volume / audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * 100).toInt()}%".westernDigits()
                 },
                 currentPosition = { player.currentPosition },
                 duration = { durationMs },
@@ -490,6 +499,35 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
                         }
                         TextButton(onClick = { resumeFrom = null }) {
                             Text("×", color = Color.White, fontSize = 18.sp)
+                        }
+                    }
+                }
+            }
+
+            playbackError?.let { detail ->
+                Surface(
+                    color = Color.Black.copy(alpha = 0.86f),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 28.dp),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(20.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.playback_failed),
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = detail,
+                            color = Color.White.copy(alpha = 0.72f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        TextButton(onClick = onBack) {
+                            Text(stringResource(R.string.back), color = Amber)
                         }
                     }
                 }

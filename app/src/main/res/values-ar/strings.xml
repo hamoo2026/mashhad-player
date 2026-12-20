@@ -12,9 +12,9 @@
         <item quantity="zero">مفيش فيديوهات</item>
         <item quantity="one">فيديو واحد</item>
         <item quantity="two">فيديوهين</item>
-        <item quantity="few">%1$d فيديوهات</item>
-        <item quantity="many">%1$d فيديو</item>
-        <item quantity="other">%1$d فيديو</item>
+        <item quantity="few">%1$s فيديوهات</item>
+        <item quantity="many">%1$s فيديو</item>
+        <item quantity="other">%1$s فيديو</item>
     </plurals>
     <string name="video_count">%1$d فيديو</string>
     <string name="empty_title">مفيش فيديوهات هنا لسه</string>
@@ -29,8 +29,8 @@
     <string name="back">رجوع</string>
     <string name="play">تشغيل</string>
     <string name="pause">إيقاف مؤقت</string>
-    <string name="rewind">ارجع ١٠ ثواني</string>
-    <string name="forward">قدّم ١٠ ثواني</string>
+    <string name="rewind">ارجع 10 ثواني</string>
+    <string name="forward">قدّم 10 ثواني</string>
     <string name="speed">السرعة</string>
     <string name="subtitles">الترجمة</string>
     <string name="subtitles_on">الترجمة شغالة</string>
@@ -45,5 +45,6 @@
     <string name="brightness">الإضاءة</string>
     <string name="volume">الصوت</string>
     <string name="seek_preview">تقديم</string>
+    <string name="playback_failed">الفيديو ده مش بيتشغل</string>
     <string name="buffering">بيحمّل…</string>
 </resources>

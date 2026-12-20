@@ -308,7 +308,11 @@ private fun LibraryGrid(state: LibraryUiState, onOpen: (Long) -> Unit) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SectionTitle(
                         text = entry.key,
-                        trailing = pluralStringResource(R.plurals.video_count, entry.value.size, entry.value.size),
+                        trailing = pluralStringResource(
+                            R.plurals.video_count,
+                            entry.value.size,
+                            entry.value.size.toString(),
+                        ),
                     )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -362,6 +366,8 @@ private fun SectionTitle(text: String, trailing: String? = null) {
             text = text,
             style = MaterialTheme.typography.titleMedium,
             color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (trailing != null) {

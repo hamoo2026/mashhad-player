@@ -125,6 +125,13 @@ class LibraryPlayerFlowTest {
             shell("pm grant app.mashhad.player android.permission.READ_EXTERNAL_STORAGE")
             seed(instrumentation, "sample_plain.mp4", "Mashhad Test Clip.mp4", FOLDER_PRIMARY)
             seed(instrumentation, "sample_subs.mkv", "Mashhad Subtitled Clip.mkv", "MashhadExtras")
+            // A long Arabic name and folder, to see that rows truncate instead of overflowing.
+            seed(
+                instrumentation,
+                "sample_subs.mkv",
+                "فيديو باسم عربي طويل جدا لاختبار القص في المكتبة.mkv",
+                "مجلد باسم عربي طويل جدا للاختبار",
+            )
         }
 
         private fun shell(command: String) {

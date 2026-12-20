@@ -70,6 +70,9 @@ jobs:
             sleep 12
             adb shell dumpsys activity activities | grep -m2 -E 'topResumedActivity|mResumedActivity' || true
             adb exec-out screencap -p > evidence/arabic_library.png || true
+            adb shell uiautomator dump /sdcard/arabic_ui.xml >/dev/null 2>&1 || true
+            adb pull /sdcard/arabic_ui.xml evidence/arabic_ui.xml || true
+            if grep -q '[٠-٩۰-۹]' evidence/arabic_ui.xml 2>/dev/null; then echo 'FAIL: Arabic-Indic digits are on screen'; exit 1; else echo 'ok: Western digits only'; fi
             adb logcat -d -t 900 | grep -E 'FATAL|AndroidRuntime|app.mashhad' | tail -40 || true
             adb logcat -d -t 900 > evidence/arabic_logcat.txt || true
             adb shell settings put system system_locales en-US || true
