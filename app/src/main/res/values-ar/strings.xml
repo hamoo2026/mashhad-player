@@ -8,6 +8,14 @@
     <string name="recently_added">أضيف حديثاً</string>
     <string name="all_videos">كل الفيديوهات</string>
     <string name="folders">المجلدات</string>
+    <plurals name="video_count">
+        <item quantity="zero">مفيش فيديوهات</item>
+        <item quantity="one">فيديو واحد</item>
+        <item quantity="two">فيديوهين</item>
+        <item quantity="few">%1$d فيديوهات</item>
+        <item quantity="many">%1$d فيديو</item>
+        <item quantity="other">%1$d فيديو</item>
+    </plurals>
     <string name="video_count">%1$d فيديو</string>
     <string name="empty_title">مفيش فيديوهات هنا لسه</string>
     <string name="empty_body">أي فيديو محفوظ على الموبايل هتلاقيه هنا.</string>

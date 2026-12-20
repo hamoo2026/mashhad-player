@@ -60,6 +60,7 @@ jobs:
             for f in library.png player.png library_resume.png; do adb exec-out run-as app.mashhad.player cat "files/$f" > "evidence/$f" || true; done
             adb shell pm list packages | grep mashhad || true
             # Arabic RTL on the real device: switch the system locale, relaunch, and look.
+            adb shell cmd locale set-app-locales app.mashhad.player --locales ar-EG || true
             adb shell settings put system system_locales ar-EG || true
             adb shell am force-stop app.mashhad.player || true
             adb shell am start -W -n app.mashhad.player/.MainActivity || true

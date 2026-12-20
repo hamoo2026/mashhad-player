@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -307,7 +308,7 @@ private fun LibraryGrid(state: LibraryUiState, onOpen: (Long) -> Unit) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SectionTitle(
                         text = entry.key,
-                        trailing = stringResource(R.string.video_count, entry.value.size),
+                        trailing = pluralStringResource(R.plurals.video_count, entry.value.size, entry.value.size),
                     )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {

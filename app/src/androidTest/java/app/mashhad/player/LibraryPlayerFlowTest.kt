@@ -44,6 +44,7 @@ class LibraryPlayerFlowTest {
             "The category row for the seeded folder should be on screen",
             compose.onAllNodesWithText(FOLDER_PRIMARY).fetchSemanticsNodes().isNotEmpty(),
         )
+        Thread.sleep(3_000L)
         capture("library.png")
 
         compose.onAllNodesWithText(CLIP_TITLE)[0].performClick()
