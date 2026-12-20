@@ -159,6 +159,7 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
         )
     }
     var volume by remember { mutableFloatStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
+    var lastSavedPosition by remember { mutableLongStateOf(0L) }
 
     fun seekTo(target: Long) {
         val limit = if (durationMs > 0L) durationMs else Long.MAX_VALUE
@@ -250,6 +251,13 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                if (!playing) {
+                    val checkpoint = player.currentPosition
+                    lastSavedPosition = checkpoint
+                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                        app.playback.savePosition(mediaId, checkpoint)
+                    }
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -273,6 +281,11 @@ fun PlayerScreen(mediaId: Long, onBack: () -> Unit) {
             handler.post {
                 positionMs = player.currentPosition
                 PlaybackProbe.report(video?.title, player.isPlaying, positionMs)
+            }
+            if (abs(positionMs - lastSavedPosition) > 3_000L) {
+                lastSavedPosition = positionMs
+                val checkpoint = positionMs
+                scope.launch { app.playback.savePosition(mediaId, checkpoint) }
             }
             delay(400L)
         }
