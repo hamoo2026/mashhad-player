@@ -101,8 +101,8 @@ class LibraryPlayerFlowTest {
     private fun capture(name: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val bitmap = instrumentation.uiAutomation.takeScreenshot()
-        val dir = instrumentation.targetContext.getExternalFilesDir(null)
-            ?: error("No external files directory on this device")
+        val dir = instrumentation.targetContext.filesDir
+            ?: error("No files directory on this device")
         val file = File(dir, name)
         file.outputStream().use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
