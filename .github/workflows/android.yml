@@ -1,0 +1,148 @@
+name: Build, verify on emulator, release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Emulator verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Compile app and test APKs
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and exercise the app on an Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -e
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
+            adb logcat -c
+            ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+            mkdir -p evidence
+            adb pull /sdcard/Android/data/app.mashhad.player/files/. evidence/ || true
+            adb logcat -d > evidence/logcat.txt || true
+            ls -la evidence
+
+      - name: Upload emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-evidence
+          path: |
+            evidence/**
+            app/build/reports/androidTests/**
+            app/build/outputs/androidTest-results/**
+
+  release:
+    name: Signed release APK
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore the release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MASHHAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "MASHHAD_KEYSTORE_BASE64 secret is missing" >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/mashhad-release.jks"
+
+      - name: Build the signed release APK
+        env:
+          MASHHAD_KEYSTORE_PATH: ${{ runner.temp }}/mashhad-release.jks
+          MASHHAD_KEYSTORE_PASSWORD: ${{ secrets.MASHHAD_KEYSTORE_PASSWORD }}
+          MASHHAD_KEY_ALIAS: ${{ secrets.MASHHAD_KEY_ALIAS }}
+          MASHHAD_KEY_PASSWORD: ${{ secrets.MASHHAD_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Verify the signature and record build facts
+        id: facts
+        run: |
+          set -e
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | tee certs.txt
+          SHA=$(sha256sum "$APK" | awk '{print $1}')
+          SIZE=$(stat -c%s "$APK")
+          FP=$(grep -m1 'SHA-256 digest' certs.txt | sed 's/.*digest: //')
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "fingerprint=$FP" >> "$GITHUB_OUTPUT"
+          echo "sha256: $SHA"
+          echo "size: $SIZE"
+          echo "certificate SHA-256: $FP"
+
+      - name: Collect emulator evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: emulator-evidence
+          path: evidence
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-build${{ github.run_number }}
+          name: Mashhad 1.0.0 (build ${{ github.run_number }})
+          body: |
+            Installed, launched and exercised on a real Android 14 (API 34) emulator by
+            `connectedDebugAndroidTest` before this release was published. The test seeds two
+            videos into MediaStore, finds them in the library, opens one, plays it, pauses and
+            resumes, and re-opens it to prove the resume position was stored.
+
+            - APK size: ${{ steps.facts.outputs.size }} bytes
+            - APK sha256: `${{ steps.facts.outputs.sha256 }}`
+            - Signing certificate SHA-256: `${{ steps.facts.outputs.fingerprint }}`
+          files: |
+            app/build/outputs/apk/release/app-release.apk
+            evidence/*.png
