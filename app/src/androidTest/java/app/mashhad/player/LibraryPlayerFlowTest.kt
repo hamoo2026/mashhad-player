@@ -6,6 +6,8 @@ import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import android.util.Log
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -35,7 +37,7 @@ class LibraryPlayerFlowTest {
 
     @Test
     fun libraryListsDeviceVideosAndPlaysOne() {
-        compose.waitUntil(TIMEOUT) {
+        awaitTrue("library lists the seeded video") {
             compose.onAllNodesWithText(CLIP_TITLE).fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue(
@@ -46,9 +48,9 @@ class LibraryPlayerFlowTest {
 
         compose.onAllNodesWithText(CLIP_TITLE)[0].performClick()
 
-        compose.waitUntil(TIMEOUT) { PlaybackProbe.title == CLIP_TITLE }
-        compose.waitUntil(TIMEOUT) { PlaybackProbe.isPlaying }
-        compose.waitUntil(TIMEOUT) { PlaybackProbe.positionMs > 1_000L }
+        awaitTrue("player screen opened the clip") { PlaybackProbe.title == CLIP_TITLE }
+        awaitTrue("playback started") { PlaybackProbe.isPlaying }
+        awaitTrue("playback position advanced past 1s") { PlaybackProbe.positionMs > 1_000L }
 
         compose.onNodeWithTag("player_play_pause").assertExists()
         compose.onNodeWithTag("player_seek").assertExists()
@@ -56,31 +58,41 @@ class LibraryPlayerFlowTest {
         capture("player.png")
 
         compose.onNodeWithTag("player_play_pause").performClick()
-        compose.waitUntil(TIMEOUT) { !PlaybackProbe.isPlaying }
+        awaitTrue("pause took effect") { !PlaybackProbe.isPlaying }
         val pausedAt = PlaybackProbe.positionMs
         compose.onNodeWithTag("player_play_pause").performClick()
-        compose.waitUntil(TIMEOUT) { PlaybackProbe.isPlaying }
-        compose.waitUntil(TIMEOUT) { PlaybackProbe.positionMs > pausedAt + 400L }
+        awaitTrue("play resumed") { PlaybackProbe.isPlaying }
+        awaitTrue("position advanced after resume") { PlaybackProbe.positionMs > pausedAt + 400L }
 
-        compose.waitUntil(TIMEOUT) { PlaybackProbe.positionMs > 6_000L }
+        awaitTrue("watched past 6s") { PlaybackProbe.positionMs > 6_000L }
 
         showControls()
         compose.onNodeWithTag("player_back").performClick()
 
-        compose.waitUntil(TIMEOUT) {
+        awaitTrue("continue-watching row shows the stored position") {
             compose.onAllNodesWithTag("resume_card").fetchSemanticsNodes().isNotEmpty()
         }
         capture("library_resume.png")
 
         compose.onAllNodesWithTag("resume_card")[0].performClick()
-        compose.waitUntil(TIMEOUT) { PlaybackProbe.isPlaying }
-        compose.waitUntil(TIMEOUT) { PlaybackProbe.positionMs > 3_500L }
+        awaitTrue("reopened clip plays") { PlaybackProbe.isPlaying }
+        awaitTrue("reopened clip resumed near the stored position") { PlaybackProbe.positionMs > 3_500L }
+    }
+
+    private fun awaitTrue(label: String, timeout: Long = TIMEOUT, condition: () -> Boolean) {
+        Log.i("MashhadTest", "waiting for: $label")
+        try {
+            compose.waitUntil(timeout, condition)
+        } catch (timeoutFailure: ComposeTimeoutException) {
+            throw AssertionError("Timed out after ${timeout}ms waiting for: $label", timeoutFailure)
+        }
+        Log.i("MashhadTest", "ok: $label")
     }
 
     private fun showControls() {
         if (compose.onAllNodesWithTag("player_back").fetchSemanticsNodes().isEmpty()) {
             compose.onNodeWithTag("player_screen").performClick()
-            compose.waitUntil(TIMEOUT) {
+            awaitTrue("controls visible again") {
                 compose.onAllNodesWithTag("player_back").fetchSemanticsNodes().isNotEmpty()
             }
         }
